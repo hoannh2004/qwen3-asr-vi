@@ -1,0 +1,18 @@
+# Dữ liệu (transcript, audio) và kết quả train không đưa lên git: dữ liệu cá nhân
+data/
+exp/
+*.wav
+*.flac
+*.safetensors
+*.pt
+*.bin
+
+# Bí mật
+.env
+.env.*
+
+# Python / notebook
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
