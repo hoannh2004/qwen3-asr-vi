@@ -1,0 +1,5 @@
+# Kiểm tra nhẹ, không cần GPU/torch (CI chạy trên nhiều phiên bản Python và hệ điều hành)
+jiwer>=3.0
+num2words
+pytest
+ruff

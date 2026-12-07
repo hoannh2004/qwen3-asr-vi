@@ -16,3 +16,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .ipynb_checkpoints/
+dl/
+.pytest_cache/
+.ruff_cache/

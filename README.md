@@ -5,7 +5,8 @@ Fine-tune [Qwen/Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) cho 
 [nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-hn04](https://huggingface.co/nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-hn04)
 (hiện là bản v1; v2 chỉ đẩy lên khi không kém model gốc trên tập công khai).
 
-Không train trên máy local: máy local chỉ dùng để sinh file transcript, mọi bước train/đánh giá chạy trên Colab.
+Không train trên máy local cá nhân: máy local chỉ dùng để sinh file transcript. Train/đánh giá chạy trên máy có GPU
+NVIDIA: Colab (notebook hoặc SSH), Kaggle, máy chủ GPU hoặc Docker (xem [Môi trường chạy](#môi-trường-chạy)).
 
 ## Dữ liệu
 
@@ -79,16 +80,69 @@ Host colab
 ```
 
 ```bash
-scp scripts/*.py scripts/run_remote.sh colab:/content/qwen3-asr-vi/scripts/
+ssh colab 'mkdir -p /content/qwen3-asr-vi/scripts'
+scp requirements.txt colab:/content/qwen3-asr-vi/
+scp scripts/*.py scripts/*.sh colab:/content/qwen3-asr-vi/scripts/
 ```
 
 ```bash
-ssh colab 'cd /content/qwen3-asr-vi && RUN=v3 nohup setsid bash scripts/run_remote.sh >/dev/null 2>&1 </dev/null &'
+ssh colab 'cd /content/qwen3-asr-vi && RUN=v3 nohup setsid bash scripts/run_pipeline.sh >/dev/null 2>&1 </dev/null &'
 ```
 
-`run_remote.sh` chạy cài đặt → dữ liệu → train → đánh giá (bỏ qua bước đã xong), log ở
+`run_pipeline.sh` chạy cài đặt → dữ liệu → train → đánh giá (bỏ qua bước đã xong), log ở
 `MyDrive/qwen3_asr_vi_<RUN>/pipeline.log`. Vẫn phải mount Drive và đổi loại GPU trên giao diện Colab; đổi GPU là máy
 mới nên phải chạy lại ô SSH (host đổi). Token HF đặt ở `/root/.cache/huggingface/token` của runtime.
+
+## Môi trường chạy
+
+Mọi môi trường dùng chung `scripts/run_pipeline.sh` (trừ notebook Colab, nhúng code bằng `%%writefile`). Script tự
+chọn nơi lưu kết quả và chọn batch theo VRAM; bước nào xong rồi thì bỏ qua, nên chạy lại sau khi máy ngắt sẽ train tiếp
+từ checkpoint mới nhất.
+
+| Môi trường | Cách chạy | Kết quả (`EXP`) |
+|---|---|---|
+| Colab, notebook | chạy các ô từ trên xuống (mục [Các bước](#các-bước)) | `MyDrive/qwen3_asr_vi_<RUN>` |
+| Colab, SSH | ô SSH + `run_pipeline.sh` (mục [Chạy qua SSH](#chạy-qua-ssh-tuỳ-chọn-colab-trả-phí)) | `MyDrive/qwen3_asr_vi_<RUN>` |
+| Kaggle (GPU, bật Internet) | clone repo vào `/tmp`, `HF_TOKEN` từ Kaggle Secrets, `!bash scripts/run_pipeline.sh` | `/kaggle/working/qwen3_asr_vi_<RUN>` |
+| Máy chủ GPU | `pip install torch` rồi `RUN=v3 bash scripts/run_pipeline.sh` | `exp/qwen3_asr_vi_<RUN>` |
+| Docker | `HF_TOKEN=... RUN=v3 docker compose up --build` | `./exp/qwen3_asr_vi_<RUN>` |
+
+Biến môi trường của `run_pipeline.sh`: `RUN` (tên lần train), `EXP_ROOT`/`EXP` (nơi lưu), `STEPS` (chọn bước, mặc
+định `install data mix train eval`), `INSTALL=0` (bỏ pip install), `V1_MODEL`, `EVAL_LIMIT`. Token HF lấy từ
+`HF_TOKEN` hoặc `~/.cache/huggingface/token`. Repo đang private: clone trên Kaggle/máy chủ cần token GitHub.
+
+Kaggle chỉ giữ 20 GB trong `/kaggle/working` và phiên GPU có giới hạn giờ: để dữ liệu (~15-20 GB) ở `/tmp` (repo clone
+vào đó), chỉ checkpoint/kết quả ở `/kaggle/working`; mỗi checkpoint vài GB, script giữ 2 cái gần nhất.
+
+### Docker
+
+Image dựa trên `pytorch/pytorch:2.10.0-cuda12.8-cudnn9-runtime`, cài sẵn `requirements.txt` và `ffmpeg`. Cần
+[NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/).
+
+```bash
+HF_TOKEN=hf_xxx RUN=v3 docker compose up --build
+```
+
+```bash
+docker run --rm --gpus all qwen3-asr-vi python scripts/evaluate_wer.py --help
+```
+
+`./data` (dữ liệu, ~15-20 GB sau khi tải đủ) và `./exp` (checkpoint, kết quả) gắn vào container; cache model/dataset
+của Hugging Face nằm trong volume `hf-cache`. Chỉ chạy vài bước: `STEPS="data mix" docker compose up`.
+
+### Kiểm tra (CI)
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy ở mỗi push/PR, không cần GPU:
+
+- `pytest` (VI-WER/CS-WER, chuẩn hoá text) và `ruff` trên Python 3.10-3.13 (Ubuntu), Python 3.12 (macOS, Windows)
+- notebook khớp với `scripts/` (`build_colab_notebook.py` không sinh thay đổi), `shellcheck`
+- build image Docker và thử import trong image
+
+Chạy trên máy mình:
+
+```bash
+pip install -r requirements-dev.txt && pytest -q
+```
 
 ## Chạy thử (QUICK_TEST, L4, 2026-12-05)
 
@@ -190,7 +244,12 @@ với batch audio dài, và chạy batch dài nhất ở bước đầu tiên đ
 qwen3-asr-vi/
 ├── build_colab_notebook.py     # sinh notebooks/colab_finetune.ipynb, nhúng code scripts/ bằng %%writefile
 ├── notebooks/colab_finetune.ipynb
-├── requirements.txt
+├── requirements.txt            # dùng chung Colab/Kaggle/máy chủ/Docker
+├── requirements-dev.txt        # test, lint (không cần GPU)
+├── Dockerfile, docker-compose.yml, .dockerignore
+├── .github/workflows/ci.yml    # test nhiều phiên bản Python/hệ điều hành, notebook, shellcheck, build Docker
+├── tests/                      # pytest: cs_metrics, chuẩn hoá text
+├── LICENSE                     # Apache-2.0
 ├── data/                       # KHÔNG commit: transcripts.tsv
 └── scripts/
     ├── build_transcripts.py    # (local) labels.jsonl gốc -> data/transcripts.tsv
@@ -200,7 +259,7 @@ qwen3-asr-vi/
     ├── prep_train_mix.py       # dữ liệu công khai để trộn vào train + tập dev -> data/mix/<tên>/
     ├── evaluate_wer.py         # WER/CER (+ VI-WER, CS-WER) của nhiều model trên test (+ tập câu chưa thấy khi train)
     ├── cs_metrics.py           # tách lỗi theo ngôn ngữ: VI-WER (từ Việt), CS-WER (từ Anh chen vào)
-    ├── run_remote.sh           # chạy cả pipeline trên runtime Colab qua SSH
+    ├── run_pipeline.sh         # cả pipeline (dữ liệu -> train -> đánh giá) trên Colab/Kaggle/máy chủ/Docker
     ├── prep_public.py          # 6 tập test công khai (vi / vi-en / en) -> data/public/<tên>/test.jsonl
     └── push_to_hub.py          # đổi sang bf16, viết model card, push lên HF
 ```
@@ -213,3 +272,13 @@ Mỗi câu là một lượt chat của Qwen3-ASR: system rỗng, user chứa au
 `language Vietnamese<asr_text><transcript>`. Loss chỉ tính trên phần trả lời. Text giữ nguyên chữ hoa, dấu câu và
 số như transcript gốc; WER/CER được tính sau khi chuẩn hoá (chữ thường, bỏ dấu câu). Khi dùng model, truyền
 `language="Vietnamese"` cho `transcribe(...)` giống lúc train.
+
+## Giấy phép
+
+Code: [Apache-2.0](LICENSE). `scripts/train_sft.py` dựa trên `finetuning/qwen3_asr_sft.py` của
+[Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR) (Apache-2.0); model gốc `Qwen/Qwen3-ASR-0.6B` cũng Apache-2.0.
+
+Dữ liệu không nằm trong repo và có giấy phép riêng: bộ dữ liệu họp `nhuyhoan2004/vi-spk-data` là dữ liệu giọng nói cá
+nhân, private, không phân phối lại; VIVOS (CC BY-NC-SA 4.0), Common Voice 17 (CC0), FLEURS (CC BY 4.0),
+ViEn-CS-Speech (CC BY-NC 4.0), LibriSpeech (CC BY 4.0). Model train có dùng ViEn-CS và VIVOS (giấy phép phi thương
+mại): cân nhắc điều này trước khi dùng model cho mục đích thương mại.

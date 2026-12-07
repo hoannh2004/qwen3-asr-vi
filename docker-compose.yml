@@ -1,0 +1,25 @@
+# Máy chủ GPU: HF_TOKEN=... RUN=v3 docker compose up --build
+# Kết quả ở ./exp/qwen3_asr_vi_<RUN>, dữ liệu ở ./data, cache model/dataset trong volume hf-cache.
+services:
+  pipeline:
+    build: .
+    image: qwen3-asr-vi
+    environment:
+      - HF_TOKEN
+      - RUN=${RUN:-v3}
+      - STEPS=${STEPS:-data mix train eval}
+    volumes:
+      - ./data:/workspace/qwen3-asr-vi/data
+      - ./exp:/workspace/qwen3-asr-vi/exp
+      - hf-cache:/cache/huggingface
+    shm_size: 8gb          # DataLoader 4 worker
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  hf-cache:

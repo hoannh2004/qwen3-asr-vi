@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13"]
+        include:
+          - { os: macos-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.12" }
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (lỗi cú pháp, tên chưa định nghĩa, import thừa)
+        run: ruff check --select E9,F63,F7,F82,F401 --target-version py310 .
+      - name: Unit tests
+        run: pytest -q
+
+  notebook-and-shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Notebook khớp với scripts/ (chạy build_colab_notebook.py không sinh thay đổi)
+        run: |
+          python build_colab_notebook.py
+          git diff --exit-code notebooks/
+      - name: Shellcheck
+        run: shellcheck scripts/*.sh
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giải phóng đĩa (image CUDA + torch ~10 GB)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: qwen3-asr-vi:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test (không cần GPU)
+        run: |
+          docker run --rm qwen3-asr-vi:ci python -c "import qwen_asr, jiwer, num2words, scipy, soundfile; print('imports ok')"
+          docker run --rm qwen3-asr-vi:ci bash -n scripts/run_pipeline.sh
+          docker run --rm qwen3-asr-vi:ci ffmpeg -version
