@@ -32,7 +32,7 @@ from pathlib import Path
 import soundfile as sf
 from huggingface_hub import hf_hub_download
 
-csv.field_size_limit(sys.maxsize)
+csv.field_size_limit(min(sys.maxsize, 2**31 - 1))   # Windows: C long 32 bit
 LANG = {"vivos": "Vietnamese", "cv": "Vietnamese", "fleurs": "Vietnamese", "viencs": "Vietnamese",
         "librispeech": "English", "fleurs_en": "English"}
 

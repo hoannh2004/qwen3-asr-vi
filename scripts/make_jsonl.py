@@ -21,7 +21,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-csv.field_size_limit(sys.maxsize)
+csv.field_size_limit(min(sys.maxsize, 2**31 - 1))   # Windows: C long 32 bit
 
 
 def norm_text(s: str) -> str:
