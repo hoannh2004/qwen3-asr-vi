@@ -152,16 +152,23 @@ if SSH_PUBKEY:
     if not os.path.exists("/usr/local/bin/cloudflared"):
         subprocess.run("wget -q -O /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/"
                        "latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared", shell=True, check=True)
-    subprocess.run("pkill -f '^cloudflared tunnel'", shell=True)
-    subprocess.Popen("cloudflared tunnel --no-autoupdate --url ssh://127.0.0.1:2200 > /content/cloudflared.log 2>&1",
-                     shell=True)
-    for _ in range(60):
-        time.sleep(1)
-        m = re.search(r"https://([a-z0-9-]+\\.trycloudflare\\.com)", open("/content/cloudflared.log").read())
+    # tunnel nhanh không cần tài khoản; Cloudflare trả 429 nếu tạo nhiều tunnel liền nhau: chờ rồi thử lại
+    host = None
+    for attempt in range(8):
+        subprocess.run("pkill -f '^cloudflared tunnel'", shell=True)
+        subprocess.Popen("cloudflared tunnel --no-autoupdate --url ssh://127.0.0.1:2200 > /content/cloudflared.log 2>&1",
+                         shell=True)
+        for _ in range(60):
+            time.sleep(1)
+            log = open("/content/cloudflared.log").read()
+            m = re.search(r"https://([a-z0-9-]+\\.trycloudflare\\.com)", log)
+            if m or "provisioning failed" in log:
+                break
         if m:
-            print("SSH host:", m.group(1)); break
-    else:
-        print(open("/content/cloudflared.log").read()[-2000:])
+            host = m.group(1); break
+        print(f"tạo tunnel lỗi (lần {attempt + 1}/8): {log.strip().splitlines()[-1][:150]}; thử lại sau 90 s")
+        time.sleep(90)
+    print("SSH host:", host) if host else print(log[-2000:])
 '''),
         md("## 2. Cài đặt và code\n"
            "`qwen-asr` ghim `transformers==4.57.6`, bản này cần `huggingface_hub<1`. Nếu pip báo cần restart thì "

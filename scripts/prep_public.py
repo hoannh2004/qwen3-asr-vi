@@ -199,11 +199,18 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("data/public"))
     ap.add_argument("--workers", type=int, default=8)
     args = ap.parse_args()
+    failed = []
     for s in args.sets:
         if (args.out / s / "test.jsonl").exists():
             print(f"{s}: đã có {args.out / s / 'test.jsonl'}")
             continue
-        SETS[s](args.out, args.workers)
+        try:   # một tập lỗi (tải hỏng, thiếu file) thì vẫn chuẩn bị các tập còn lại
+            SETS[s](args.out, args.workers)
+        except Exception as e:
+            print(f"{s}: LỖI {type(e).__name__}: {e}", file=sys.stderr)
+            failed.append(s)
+    if failed:
+        sys.exit(f"không chuẩn bị được: {' '.join(failed)}")
 
 
 if __name__ == "__main__":
