@@ -49,9 +49,8 @@ Common Voice 17, FLEURS vi), Việt chen Anh (ViEn-CS-Speech, cắt thành đo�
 
    Không muốn đưa lên HF thì chép `data/transcripts.tsv` lên Drive và đặt `TRANSCRIPTS` trong notebook là đường dẫn đó.
 
-2. **Colab**: notebook đã có sẵn trên Drive:
-   [notebooks/colab_finetune.ipynb](notebooks/colab_finetune.ipynb)
-   (cùng nội dung với `notebooks/colab_finetune.ipynb`). Chọn GPU **L4** hoặc **A100**
+2. **Colab**: mở `notebooks/colab_finetune.ipynb` trên Colab (File → Upload notebook, hoặc chép lên Drive
+   của bạn rồi mở bằng Colab). Chọn GPU **L4** hoặc **A100**
    (T4 cũng chạy được), thêm secret `HF` (token đọc dataset private, quyền ghi nếu push). Nên chạy một lần với
    `QUICK_TEST = True` (200 câu, 30 bước) để kiểm tra pipeline, rồi đặt lại `False` để train thật.
 
