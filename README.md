@@ -1,18 +1,79 @@
 # qwen3-asr-vi
 
+[![Demo trên Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hoannh2004/qwen3-asr-vi/blob/main/notebooks/colab_demo.ipynb)
+[![Model trên Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Qwen3--ASR--0.6B--vi--en--cs-yellow)](https://huggingface.co/hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04)
+[![CI](https://github.com/hoannh2004/qwen3-asr-vi/actions/workflows/ci.yml/badge.svg)](https://github.com/hoannh2004/qwen3-asr-vi/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 Fine-tune [Qwen/Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) cho tiếng Việt có chen tiếng Anh
-(code-switching), trên Colab, dùng dữ liệu của [campplus-vi-spk](../campplus-vi-spk). Model kết quả:
-[nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-hn04](https://huggingface.co/nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-hn04)
-(hiện là bản v1; v2 chỉ đẩy lên khi không kém model gốc trên tập công khai).
+(code-switching), trên Colab, dùng dữ liệu của [campplus-vi-spk](https://github.com/hoannh2004/campplus-vi-spk).
+Model kết quả: [hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04](https://huggingface.co/hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04)
+(hiện là bản v1; bản mới chỉ đẩy lên khi không kém model gốc trên tập công khai).
+
+| | Link |
+|---|---|
+| Chạy thử model (Colab, GPU T4 miễn phí) | [notebooks/colab_demo.ipynb](https://colab.research.google.com/github/hoannh2004/qwen3-asr-vi/blob/main/notebooks/colab_demo.ipynb) |
+| Model trên Hugging Face | [hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04](https://huggingface.co/hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04) |
+| Fine-tune (Colab, L4/A100) | [notebooks/colab_finetune.ipynb](https://colab.research.google.com/github/hoannh2004/qwen3-asr-vi/blob/main/notebooks/colab_finetune.ipynb) |
 
 Không train trên máy local cá nhân: máy local chỉ dùng để sinh file transcript. Train/đánh giá chạy trên máy có GPU
 NVIDIA: Colab (notebook hoặc SSH), Kaggle, máy chủ GPU hoặc Docker (xem [Môi trường chạy](#môi-trường-chạy)).
+
+## Dùng model
+
+Model phù hợp nhất với giọng nói kiểu hội thoại họp, công việc có chen thuật ngữ tiếng Anh: trên tập test họp WER 4.17%
+so với 10.68% của model gốc, lỗi trên từ tiếng Anh (CS-WER) 11.5% so với 49.3%. Với tiếng Việt chung (đọc báo,
+Wikipedia) bản v1 **kém** model gốc (xem [Train thật](#train-thật-l4-2026-12-05)), nên dùng model gốc cho miền đó.
+
+### Demo trên Colab
+
+Mở [notebook demo](https://colab.research.google.com/github/hoannh2004/qwen3-asr-vi/blob/main/notebooks/colab_demo.ipynb),
+chọn Runtime → Change runtime type → **T4** rồi chạy các ô từ trên xuống. Không cần token Hugging Face. Notebook:
+
+1. cài `qwen-asr`, nạp model (~1.5 GB);
+2. tải file audio của bạn lên (wav, mp3, flac, m4a...) và in transcript;
+3. mở giao diện web Gradio (link `*.gradio.live`): tải file lên hoặc ghi âm từ micro, `COMPARE = True` để xem kết
+   quả của model gốc bên cạnh.
+
+### Python
+
+```bash
+pip install -U qwen-asr "huggingface_hub<1"   # qwen-asr ghim transformers 4.57.6, bản này cần huggingface_hub < 1
+```
+
+```python
+import torch
+from qwen_asr import Qwen3ASRModel
+
+asr = Qwen3ASRModel.from_pretrained("hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04",
+                                    dtype=torch.bfloat16, device_map="cuda:0")   # T4: torch.float16
+result = asr.transcribe(audio="audio.wav", language="Vietnamese")
+print(result[0].text)
+```
+
+Truyền `language="Vietnamese"` như lúc train (`"English"` cho audio tiếng Anh, `None` để model tự nhận ngôn ngữ).
+Audio 16 kHz mono; tần số khác được `qwen_asr` tự đổi. Model train trên câu 0.5-30 s: audio dài hơn nên cắt nhỏ.
+Chạy được trên CPU (`device_map="cpu"`, `dtype=torch.float32`) nhưng chậm.
+
+### Dòng lệnh và giao diện web
+
+[`scripts/demo.py`](scripts/demo.py) dùng được ở mọi máy có `qwen-asr` (GPU nếu có, không thì CPU):
+
+```bash
+python scripts/demo.py audio1.wav audio2.mp3             # in transcript từng file
+python scripts/demo.py audio.wav --language auto --compare   # tự nhận ngôn ngữ, so sánh với model gốc
+python scripts/demo.py --gradio                         # giao diện web ở http://127.0.0.1:7860
+python scripts/demo.py --gradio --share                 # thêm link công khai tạm thời (*.gradio.live)
+python scripts/demo.py audio.wav --model exp/qwen3_asr_vi_v3/final   # checkpoint của bạn
+```
+
+Giới hạn số token sinh theo độ dài audio (10 token/giây + 16) như lúc đánh giá, để chặn vòng lặp.
 
 ## Dữ liệu
 
 Cùng bộ dữ liệu với CAM++: 55,629 lượt nói (~58 giờ) của 600 giọng, cắt từ hội thoại họp mô phỏng. Text có nhiều thuật ngữ tiếng Anh (GPU, deadline, fine-tuning, runtime...), hợp với mục tiêu vi-en code-switching.
 
-- Audio: `vi_spk_data_flac.tar` trong dataset private `nhuyhoan2004/vi-spk-data` (đã có sẵn, notebook CAM++ cũng dùng).
+- Audio: `vi_spk_data_flac.tar` trong dataset private `hoannh2004/vi-spk-data` (đã có sẵn, notebook CAM++ cũng dùng).
 - Transcript: dataset trên HF **chưa có** text. `scripts/build_transcripts.py` lấy cột `text` trong các
   `labels.jsonl` gốc (`../omnivoice_tts_vi_kaggle/*/data_mock/`), khớp với từng câu qua inode của hardlink
   (khớp đủ 55,629/55,629 câu), ghi ra `data/transcripts.tsv`.
@@ -44,13 +105,13 @@ Common Voice 17, FLEURS vi), Việt chen Anh (ViEn-CS-Speech, cắt thành đo�
    ```
 
    ```bash
-   huggingface-cli upload nhuyhoan2004/vi-spk-data data/transcripts.tsv asr/transcripts.tsv --repo-type dataset
+   huggingface-cli upload hoannh2004/vi-spk-data data/transcripts.tsv asr/transcripts.tsv --repo-type dataset
    ```
 
    Không muốn đưa lên HF thì chép `data/transcripts.tsv` lên Drive và đặt `TRANSCRIPTS` trong notebook là đường dẫn đó.
 
-2. **Colab**: mở `notebooks/colab_finetune.ipynb` trên Colab (File → Upload notebook, hoặc chép lên Drive
-   của bạn rồi mở bằng Colab). Chọn GPU **L4** hoặc **A100**
+2. **Colab**: mở [`notebooks/colab_finetune.ipynb`](https://colab.research.google.com/github/hoannh2004/qwen3-asr-vi/blob/main/notebooks/colab_finetune.ipynb)
+   trên Colab. Chọn GPU **L4** hoặc **A100**
    (T4 cũng chạy được), thêm secret `HF` (token đọc dataset private, quyền ghi nếu push). Nên chạy một lần với
    `QUICK_TEST = True` (200 câu, 30 bước) để kiểm tra pipeline, rồi đặt lại `False` để train thật.
 
@@ -108,7 +169,7 @@ từ checkpoint mới nhất.
 
 Biến môi trường của `run_pipeline.sh`: `RUN` (tên lần train), `EXP_ROOT`/`EXP` (nơi lưu), `STEPS` (chọn bước, mặc
 định `install data mix train eval`), `INSTALL=0` (bỏ pip install), `V1_MODEL`, `EVAL_LIMIT`. Token HF lấy từ
-`HF_TOKEN` hoặc `~/.cache/huggingface/token`. Repo đang private: clone trên Kaggle/máy chủ cần token GitHub.
+`HF_TOKEN` hoặc `~/.cache/huggingface/token`.
 
 Kaggle chỉ giữ 20 GB trong `/kaggle/working` và phiên GPU có giới hạn giờ: để dữ liệu (~15-20 GB) ở `/tmp` (repo clone
 vào đó), chỉ checkpoint/kết quả ở `/kaggle/working`; mỗi checkpoint vài GB, script giữ 2 cái gần nhất.
@@ -241,8 +302,10 @@ với batch audio dài, và chạy batch dài nhất ở bước đầu tiên đ
 
 ```
 qwen3-asr-vi/
-├── build_colab_notebook.py     # sinh notebooks/colab_finetune.ipynb, nhúng code scripts/ bằng %%writefile
-├── notebooks/colab_finetune.ipynb
+├── build_colab_notebook.py     # sinh 2 notebook Colab, nhúng code scripts/ bằng %%writefile
+├── notebooks/
+│   ├── colab_demo.ipynb        # chạy thử model: tải file lên, ghi âm, Gradio
+│   └── colab_finetune.ipynb    # train + đánh giá + push
 ├── requirements.txt            # dùng chung Colab/Kaggle/máy chủ/Docker
 ├── requirements-dev.txt        # test, lint (không cần GPU)
 ├── Dockerfile, docker-compose.yml, .dockerignore
@@ -260,10 +323,11 @@ qwen3-asr-vi/
     ├── cs_metrics.py           # tách lỗi theo ngôn ngữ: VI-WER (từ Việt), CS-WER (từ Anh chen vào)
     ├── run_pipeline.sh         # cả pipeline (dữ liệu -> train -> đánh giá) trên Colab/Kaggle/máy chủ/Docker
     ├── prep_public.py          # 6 tập test công khai (vi / vi-en / en) -> data/public/<tên>/test.jsonl
-    └── push_to_hub.py          # đổi sang bf16, viết model card, push lên HF
+    ├── push_to_hub.py          # đổi sang bf16, viết model card, push lên HF
+    └── demo.py                 # nhận dạng file audio (dòng lệnh) hoặc giao diện web Gradio
 ```
 
-Sửa code trong `scripts/` thì chạy lại `python build_colab_notebook.py` để cập nhật notebook.
+Sửa code trong `scripts/` thì chạy lại `python build_colab_notebook.py` để cập nhật hai notebook.
 
 ## Định dạng huấn luyện
 
@@ -277,7 +341,7 @@ số như transcript gốc; WER/CER được tính sau khi chuẩn hoá (chữ t
 Code: [Apache-2.0](LICENSE). `scripts/train_sft.py` dựa trên `finetuning/qwen3_asr_sft.py` của
 [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR) (Apache-2.0); model gốc `Qwen/Qwen3-ASR-0.6B` cũng Apache-2.0.
 
-Dữ liệu không nằm trong repo và có giấy phép riêng: bộ dữ liệu họp `nhuyhoan2004/vi-spk-data` là dữ liệu giọng nói cá
+Dữ liệu không nằm trong repo và có giấy phép riêng: bộ dữ liệu họp `hoannh2004/vi-spk-data` là dữ liệu giọng nói cá
 nhân, private, không phân phối lại; VIVOS (CC BY-NC-SA 4.0), Common Voice 17 (CC0), FLEURS (CC BY 4.0),
 ViEn-CS-Speech (CC BY-NC 4.0), LibriSpeech (CC BY 4.0). Model train có dùng ViEn-CS và VIVOS (giấy phép phi thương
 mại): cân nhắc điều này trước khi dùng model cho mục đích thương mại.

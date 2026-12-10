@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Sinh notebooks/colab_finetune.ipynb: fine-tune Qwen3-ASR-0.6B trên Colab với dữ liệu của campplus-vi-spk.
+"""Sinh hai notebook Colab:
+
+- notebooks/colab_finetune.ipynb: fine-tune Qwen3-ASR-0.6B với dữ liệu của campplus-vi-spk
+- notebooks/colab_demo.ipynb: chạy thử model đã fine-tune (tải file lên, ghi âm, giao diện Gradio)
 
 Notebook không clone repo mà nhúng code của scripts/ bằng %%writefile; sửa code trong scripts/ rồi chạy lại:
 
@@ -15,8 +18,8 @@ WORK = "/content/qwen3-asr-vi"
 EMBED = ["scripts/make_jsonl.py", "scripts/cs_metrics.py", "scripts/augment.py", "scripts/train_sft.py", "scripts/evaluate_wer.py",
          "scripts/push_to_hub.py", "scripts/prep_public.py", "scripts/prep_train_mix.py"]
 BASE_MODEL = "Qwen/Qwen3-ASR-0.6B"
-HF_DATA_REPO = "nhuyhoan2004/vi-spk-data"                    # dataset PRIVATE của campplus-vi-spk
-HF_MODEL_REPO = "nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-hn04"
+HF_DATA_REPO = "hoannh2004/vi-spk-data"                    # dataset PRIVATE của campplus-vi-spk
+HF_MODEL_REPO = "hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04"
 
 
 def md(text: str) -> dict:
@@ -152,16 +155,23 @@ if SSH_PUBKEY:
     if not os.path.exists("/usr/local/bin/cloudflared"):
         subprocess.run("wget -q -O /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/"
                        "latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared", shell=True, check=True)
-    subprocess.run("pkill -f '^cloudflared tunnel'", shell=True)
-    subprocess.Popen("cloudflared tunnel --no-autoupdate --url ssh://127.0.0.1:2200 > /content/cloudflared.log 2>&1",
-                     shell=True)
-    for _ in range(60):
-        time.sleep(1)
-        m = re.search(r"https://([a-z0-9-]+\\.trycloudflare\\.com)", open("/content/cloudflared.log").read())
+    # tunnel nhanh không cần tài khoản; Cloudflare trả 429 nếu tạo nhiều tunnel liền nhau: chờ rồi thử lại
+    host = None
+    for attempt in range(8):
+        subprocess.run("pkill -f '^cloudflared tunnel'", shell=True)
+        subprocess.Popen("cloudflared tunnel --no-autoupdate --url ssh://127.0.0.1:2200 > /content/cloudflared.log 2>&1",
+                         shell=True)
+        for _ in range(60):
+            time.sleep(1)
+            log = open("/content/cloudflared.log").read()
+            m = re.search(r"https://([a-z0-9-]+\\.trycloudflare\\.com)", log)
+            if m or "provisioning failed" in log:
+                break
         if m:
-            print("SSH host:", m.group(1)); break
-    else:
-        print(open("/content/cloudflared.log").read()[-2000:])
+            host = m.group(1); break
+        print(f"tạo tunnel lỗi (lần {attempt + 1}/8): {log.strip().splitlines()[-1][:150]}; thử lại sau 90 s")
+        time.sleep(90)
+    print("SSH host:", host) if host else print(log[-2000:])
 '''),
         md("## 2. Cài đặt và code\n"
            "`qwen-asr` ghim `transformers==4.57.6`, bản này cần `huggingface_hub<1`. Nếu pip báo cần restart thì "
@@ -336,15 +346,71 @@ else:
     return out
 
 
-def main() -> None:
-    nb = {"cells": cells(), "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": "L4"},
-                                         "kernelspec": {"display_name": "Python 3", "name": "python3"},
-                                         "language_info": {"name": "python"}},
+def demo_cells() -> list[dict]:
+    return [
+        md(f"""
+# Chạy thử Qwen3-ASR-0.6B tiếng Việt chen tiếng Anh
+
+Model [`{HF_MODEL_REPO}`](https://huggingface.co/{HF_MODEL_REPO}): [`{BASE_MODEL}`](https://huggingface.co/{BASE_MODEL})
+fine-tune cho tiếng Việt có chen từ tiếng Anh (GPU, deadline, fine-tuning...). Runtime → Change runtime type → **T4**
+(bản miễn phí là đủ), rồi chạy các ô từ trên xuống. Không cần token Hugging Face.
+
+1. Cài `qwen-asr` và nạp model (~1.5 GB).
+2. Tải file audio của bạn lên và nhận dạng.
+3. Giao diện web (Gradio): tải file lên hoặc ghi âm từ micro, so sánh với model gốc.
+
+*Notebook này được sinh bởi `build_colab_notebook.py` của repo `qwen3-asr-vi`, đừng sửa code trực tiếp ở đây.*
+"""),
+        md("## 1. Cài đặt và nạp model\n"
+           "`qwen-asr` ghim `transformers==4.57.6`, bản này cần `huggingface_hub<1`. Nếu pip báo cần restart thì "
+           "Runtime → Restart session rồi chạy tiếp từ ô `%%writefile`."),
+        code('!pip -q install -U qwen-asr "huggingface_hub<1"\n!nvidia-smi --query-gpu=name,memory.total --format=csv'),
+        code("%%writefile /content/demo.py\n" + (ROOT / "scripts/demo.py").read_text(encoding="utf-8")),
+        code(f"""
+import sys
+sys.path.insert(0, "/content")
+from demo import load, transcribe
+MODEL = "{HF_MODEL_REPO}"
+asr = load(MODEL)
+"""),
+        md("## 2. Nhận dạng file của bạn\n"
+           "wav, mp3, flac, m4a... bất kỳ tần số lấy mẫu nào; nên dưới 30 giây mỗi file (model train trên câu 0.5-30 s). "
+           "`LANGUAGE = \"auto\"` để model tự nhận ngôn ngữ."),
+        code("""
+from google.colab import files
+LANGUAGE = "Vietnamese"   # "Vietnamese", "English" hoặc "auto"
+for name in files.upload():
+    lang, text = transcribe(asr, name, LANGUAGE)
+    print(f"{name} ({lang}): {text}")
+"""),
+        md("## 3. Giao diện web\n"
+           "`COMPARE = True` nạp thêm model gốc để so sánh hai kết quả cạnh nhau. Ghi âm từ micro cần link "
+           "`*.gradio.live` (`share=True`) mở trong trình duyệt."),
+        code(f"""
+from demo import gradio_app
+COMPARE = False
+models = {{MODEL: asr}}
+if COMPARE:
+    models["{BASE_MODEL}"] = load("{BASE_MODEL}")
+gradio_app(models, share=True)
+"""),
+    ]
+
+
+def write(name: str, cells_: list[dict], gpu: str) -> None:
+    nb = {"cells": cells_, "metadata": {"accelerator": "GPU", "colab": {"provenance": [], "gpuType": gpu},
+                                        "kernelspec": {"display_name": "Python 3", "name": "python3"},
+                                        "language_info": {"name": "python"}},
           "nbformat": 4, "nbformat_minor": 0}
-    path = ROOT / "notebooks" / "colab_finetune.ipynb"
+    path = ROOT / "notebooks" / name
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{path.relative_to(ROOT)}: {len(nb['cells'])} ô")
+
+
+def main() -> None:
+    write("colab_finetune.ipynb", cells(), "L4")
+    write("colab_demo.ipynb", demo_cells(), "T4")
 
 
 if __name__ == "__main__":

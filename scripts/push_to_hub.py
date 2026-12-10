@@ -4,7 +4,7 @@
 Chỉ đưa các file cần để suy luận (safetensors, config, tokenizer/processor), không đưa optimizer/scheduler.
 Trọng số fp32 (train trên T4) được đổi sang bf16 như model gốc cho nhẹ (--dtype keep để giữ nguyên).
 
-    python scripts/push_to_hub.py exp/qwen3_asr_vi/final nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-v1 \\
+    python scripts/push_to_hub.py exp/qwen3_asr_vi/final hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-v1 \\
         --summary exp/qwen3_asr_vi/eval/summary.json \\
         --public vivos=exp/qwen3_asr_vi/eval_public/vivos/summary.json cv=... fleurs=...
 """
@@ -96,18 +96,21 @@ def main() -> None:
     ap.add_argument("--dtype", choices=["bf16", "keep"], default="bf16")
     ap.add_argument("--private", action="store_true")
     ap.add_argument("--train-desc", default=(
-        "3 epochs, each sampling ~48 h from:\n\n"
-        "- Vietnamese multi-party meeting speech with English technical terms (private, 42 h pool, 450 speakers), "
-        "single turns and 12-28 s multi-turn segments\n"
-        "- Public Vietnamese speech: VIVOS train, Common Voice 17 vi train, FLEURS vi_vn train, VLSP 2020 VinAI "
-        "(part)\n"
-        "- Vietnamese-English code-switching: ViEn-CS-Speech train, recorded part only (its test recordings are "
-        "separate)\n"
-        "- English: FLEURS en_us train\n"
-        "- Non-speech clips (noise / silence) labelled as empty\n\n"
+        "Version 3. 3 epochs at lr 1e-5, each sampling ~45 h (hours per source in brackets) from:\n\n"
+        "- Synthetic Vietnamese multi-party meeting speech with English technical terms (TTS voice cloning, "
+        "private, 42 h pool, 450 speakers): single turns [14 h] and 12-28 s multi-turn segments [3 h]\n"
+        "- Public Vietnamese speech: VIVOS train [7 h], Common Voice 17 vi train [2 h], FLEURS vi_vn train [7 h]\n"
+        "- Vietnamese-English code-switching: ViEn-CS-Speech train, recorded part only [6.5 h] (its test recordings "
+        "are separate)\n"
+        "- English: FLEURS en_us train [5 h]\n"
+        "- Non-speech clips (noise / silence) labelled as empty [0.6 h]\n\n"
+        "VLSP 2020 is no longer used (v2 did): its transcripts spell English words phonetically in Vietnamese, which "
+        "taught the model to write *google* as *gô*.\n\n"
         "Augmentation: leading/trailing silence, colored noise and babble (5-30 dB SNR), synthetic reverb, speed "
         "0.9/1.1, telephone band, gain. The audio encoder is kept frozen; only the language model is trained. "
-        "Checkpoint chosen by mean WER on dev sets (meeting, CV dev, FLEURS vi/en dev)."))
+        "Checkpoint chosen by mean WER on dev sets (meeting, CV dev, FLEURS vi/en dev).\n\n"
+        "Version 1 (meeting speech only) is in the repository history: better on meetings, much worse on general "
+        "Vietnamese speech."))
     ap.add_argument("--test-desc", default="{n} utterances sampled from a held-out set of 100 speakers not seen in "
                     "training; no test sentence appears in the training text")
     ap.add_argument("--public", nargs="*", default=[], metavar="TÊN=summary.json",

@@ -13,7 +13,7 @@
 #   INSTALL=0          bỏ bước pip install (Docker đã cài sẵn)
 #   V1_MODEL=...       model thêm vào bảng so sánh (bỏ qua nếu không có)
 #   EVAL_LIMIT=2000    số câu test họp
-# Token HF (dataset private nhuyhoan2004/vi-spk-data): biến HF_TOKEN hoặc ~/.cache/huggingface/token.
+# Token HF (dataset private hoannh2004/vi-spk-data): biến HF_TOKEN hoặc ~/.cache/huggingface/token.
 #
 #   RUN=v3 bash scripts/run_pipeline.sh                       # chạy, log ra màn hình và $EXP/pipeline.log
 #   RUN=v3 nohup setsid bash scripts/run_pipeline.sh >/dev/null 2>&1 </dev/null &   # chạy nền (qua SSH)
@@ -31,7 +31,7 @@ STEPS=${STEPS:-install data mix train eval}
 [ "${INSTALL:-1}" = 0 ] && STEPS=${STEPS//install/}
 BASE=${BASE_MODEL:-Qwen/Qwen3-ASR-0.6B}
 V1=${V1_MODEL:-/content/drive/MyDrive/qwen3_asr_vi_exp/final}
-DATA_REPO=${DATA_REPO:-nhuyhoan2004/vi-spk-data}
+DATA_REPO=${DATA_REPO:-hoannh2004/vi-spk-data}
 EVAL_LIMIT=${EVAL_LIMIT:-2000}
 DL_DIR=${DL_DIR:-$WORK/dl}
 # số giờ mỗi epoch (v3: không có VLSP 2020, transcript của nó phiên âm từ tiếng Anh)
