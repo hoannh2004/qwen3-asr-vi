@@ -8,7 +8,7 @@
 Fine-tune [Qwen/Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) cho tiếng Việt có chen tiếng Anh
 (code-switching), trên Colab, dùng dữ liệu của [campplus-vi-spk](https://github.com/hoannh2004/campplus-vi-spk).
 Model kết quả: [hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04](https://huggingface.co/hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-hn04)
-(hiện là bản v1; bản mới chỉ đẩy lên khi không kém model gốc trên tập công khai).
+(hiện là bản [v3](#v3-bỏ-vlsp-2020), đẩy lên 2026-12-10; bản v1 vẫn ở commit `6c57647` của repo HF).
 
 | | Link |
 |---|---|
@@ -21,9 +21,10 @@ NVIDIA: Colab (notebook hoặc SSH), Kaggle, máy chủ GPU hoặc Docker (xem [
 
 ## Dùng model
 
-Model phù hợp nhất với giọng nói kiểu hội thoại họp, công việc có chen thuật ngữ tiếng Anh: trên tập test họp WER 4.17%
-so với 10.68% của model gốc, lỗi trên từ tiếng Anh (CS-WER) 11.5% so với 49.3%. Với tiếng Việt chung (đọc báo,
-Wikipedia) bản v1 **kém** model gốc (xem [Train thật](#train-thật-l4-2026-12-05)), nên dùng model gốc cho miền đó.
+Model (bản v3) hợp với tiếng Việt có chen từ tiếng Anh: tên sản phẩm, thuật ngữ công việc/kỹ thuật. So với model gốc,
+lỗi trên từ tiếng Anh (CS-WER) giảm từ 46.1% xuống 34.0% trên ViEn-CS (ghi âm thật từ web) và từ 49.3% xuống 23.3% trên
+tập test họp (WER 10.68% → 6.56%). Với tiếng Việt chung (VIVOS, Common Voice, FLEURS) và tiếng Anh, WER ngang model gốc
+(chênh nhiều nhất ~1 điểm). Bảng đầy đủ: [v3](#v3-bỏ-vlsp-2020).
 
 ### Demo trên Colab
 
@@ -297,6 +298,39 @@ dài ("em có một cái ý tưởng hay là…" lặp lại). Chưa đẩy v2 l
 
 Ngoài ra `train_sft.py` chỉ tính logits ở phần nhãn cuối chuỗi (không tính cho phần audio/prompt), tránh thiếu VRAM
 với batch audio dài, và chạy batch dài nhất ở bước đầu tiên để lỗi thiếu VRAM (nếu có) hiện ngay.
+
+## v3: bỏ VLSP 2020
+
+**Đang là bản trên Hugging Face** (đẩy lên 2026-12-10, thay v1; v1 vẫn ở commit `6c57647` của repo HF).
+
+- **Dữ liệu**: như v2 nhưng bỏ hẳn VLSP 2020 (transcript phiên âm từ tiếng Anh, nguyên nhân CS-WER của v2 tăng gấp
+  đôi), bù bằng nguồn giữ nguyên chính tả tiếng Anh. Mỗi epoch ~45 giờ theo `MIX`: họp 14 + đoạn ghép 3, VIVOS 7,
+  Common Voice 2, FLEURS vi 7, ViEn-CS (phần ghi âm thật) 6.5, FLEURS en 5, tạp âm/khoảng lặng 0.6.
+- **Train**: 3 epoch, lr 1e-5, audio encoder đóng băng, 1,377 bước. WER trung bình trên 4 tập dev: 8.93 (model gốc,
+  bước 0) → **7.89** ở bước 750 (được chọn làm `final`).
+
+Đánh giá (WER %, chuẩn hoá có đổi số; test họp đo 2026-12-08, tập công khai đo lại cho model gốc, v1, v3 trên T4 ngày
+2026-12-10; cột v2 lấy từ [Kết quả v2](#kết-quả-v2-l4-2026-12-05)):
+
+| Tập | Model gốc | v1 | v2 | v3 |
+|---|---:|---:|---:|---:|
+| Họp (2,000 câu): WER | 10.68 | **4.17** | 6.51 | 6.56 |
+| Họp: VI-WER | 9.45 | **3.94** | 5.98 | 6.03 |
+| Họp: CS-WER (947 từ Anh) | 49.31 | **11.51** | 23.23 | 23.34 |
+| VIVOS (760) | 10.35 | 18.19 | 10.01 | **9.98** |
+| CV17 vi (1,274) | 16.06 | 23.86 | **15.19** | 15.77 |
+| FLEURS vi (857) | **8.45** | 23.12 | 9.69 | 9.49 |
+| ViEn-CS (610): WER | **12.07** | 17.40 | 18.30 | 12.83 |
+| ViEn-CS: VI-WER | **10.23** | 15.81 | 14.25 | 11.69 |
+| ViEn-CS: CS-WER (2,302 từ Anh) | 46.13 | 46.87 | 93.57 | **33.97** |
+| LibriSpeech clean (2,620) | **2.30** | 2.87 | 2.46 | 2.52 |
+| FLEURS en (647) | 4.49 | 5.88 | 4.34 | **4.30** |
+
+- Bỏ VLSP sửa được lỗi của v2: CS-WER trên ViEn-CS từ 93.57 xuống **33.97**, thấp nhất trong mọi bản và thấp hơn model
+  gốc 26%.
+- Tiếng Việt chung và tiếng Anh: ngang model gốc (VIVOS, CV, FLEURS en tốt hơn chút; FLEURS vi, ViEn-CS VI-WER,
+  LibriSpeech kém hơn chút), không còn tụt mạnh như v1.
+- Trên miền họp, v3 kém v1 (v1 chỉ học dữ liệu họp) nhưng vẫn giảm WER 39% và CS-WER 53% so với model gốc.
 
 ## Cấu trúc
 
