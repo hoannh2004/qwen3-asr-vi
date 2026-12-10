@@ -4,7 +4,7 @@
 Chỉ đưa các file cần để suy luận (safetensors, config, tokenizer/processor), không đưa optimizer/scheduler.
 Trọng số fp32 (train trên T4) được đổi sang bf16 như model gốc cho nhẹ (--dtype keep để giữ nguyên).
 
-    python scripts/push_to_hub.py exp/qwen3_asr_vi/final nhuyhoan2004/Qwen3-ASR-0.6B-vi-en-cs-v1 \\
+    python scripts/push_to_hub.py exp/qwen3_asr_vi/final hoannh2004/Qwen3-ASR-0.6B-vi-en-cs-v1 \\
         --summary exp/qwen3_asr_vi/eval/summary.json \\
         --public vivos=exp/qwen3_asr_vi/eval_public/vivos/summary.json cv=... fleurs=...
 """
